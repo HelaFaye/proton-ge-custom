@@ -67,7 +67,7 @@ Applies to forks and to copied/vendored code, submodules, patches, generated cod
 
 This is a GE-Proton fork: a Wine/Proton compatibility toolchain with bundled or patched DXVK, VKD3D-Proton, FEX, and related components.
 
-- Read `CONTRIBUTING.md`, `docs/REBASING_TIPS.md`, build scripts, patch series, and affected component changelogs before editing. Identify which subproject owns a regression; do not apply a Wine fix to a DXVK issue or vice versa.
+- Read `README.md`, `docs/REBASING_TIPS.md`, the build scripts, patch series, and affected component changelogs before editing. For contributions, consult the owning upstream component's contribution instructions rather than assuming this fork has a root `CONTRIBUTING.md`. Identify which subproject owns a regression; do not apply a Wine fix to a DXVK issue or vice versa.
 - Keep the patch stack reproducible and rebases reviewable. Preserve upstream license/copyright notices and component provenance. When a patch is broadly useful, submit it to its owning upstream project rather than assuming GE-Proton is the proper long-term home.
 - Verify the relevant build/package CI and runtime behavior with the intended Steam/umu container. For graphics, capture GPU, driver, kernel, compositor/session, DXVK/VKD3D version, game build, and exact Proton version.
 - Performance claims require repeatable frame-time data on the target hardware and controlled settings; a successful x86-64 build or isolated microbenchmark does not prove game compatibility or performance. Keep regressions separate across DX11/DX12, Vulkan, Wayland/X11, and hardware-vendor paths.
