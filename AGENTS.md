@@ -27,3 +27,10 @@ This is a GE-Proton fork: a Wine/Proton compatibility toolchain with bundled or 
 - Keep the patch stack reproducible and rebases reviewable. Preserve upstream license/copyright notices and component provenance. When a patch is broadly useful, submit it to its owning upstream project rather than assuming GE-Proton is the proper long-term home.
 - Verify the relevant build/package CI and runtime behavior with the intended Steam/umu container. For graphics, capture GPU, driver, kernel, compositor/session, DXVK/VKD3D version, game build, and exact Proton version.
 - Performance claims require repeatable frame-time data on the target hardware and controlled settings; a successful x86-64 build or isolated microbenchmark does not prove game compatibility or performance. Keep regressions separate across DX11/DX12, Vulkan, Wayland/X11, and hardware-vendor paths.
+
+## Regular upstream review
+
+- This repository contains forked or adapted upstream code. At the start of work that touches inherited code, check the parent project's current development branch, recent commits, tags/releases, changelog, and contribution guidance.
+- Review upstream currency at least monthly while the fork is active, and again before releases or major integrations. Record the date and exact upstream ref reviewed, relevant changes, and whether each was adopted, deferred, or rejected with a reason.
+- Compare before syncing. Prefer focused backports or cherry-picks; do not blindly merge upstream or discard local adaptations. Verify API/build compatibility and run the affected tests after each adopted change.
+- Send generally useful fixes to the owning upstream project when appropriate, preserving licensing and attribution. Link relevant upstream issues, pull requests, and source commits in the handoff.
