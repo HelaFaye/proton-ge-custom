@@ -73,5 +73,6 @@ This is a GE-Proton fork: a Wine/Proton compatibility toolchain with bundled or 
 - Performance claims require repeatable frame-time data on the target hardware and controlled settings; a successful x86-64 build or isolated microbenchmark does not prove game compatibility or performance. Keep regressions separate across DX11/DX12, Vulkan, Wayland/X11, and hardware-vendor paths.
 
 ## Upstream/dependency scope
+Verified GitHub fork metadata: parent repository is `GloriousEggroll/proton-ge-custom`. Canonical source repository: `ValveSoftware/Proton`.
 
 GE-Proton fork: review the parent Proton/Wine project and owning upstreams for DXVK, VKD3D-Proton, FEX, and other bundled components separately. Track component-specific patch provenance.
