@@ -364,6 +364,9 @@ $(OBJ)/.pipewire-alsa-aarch64-build:
 
 FFMPEG_DEPENDS = bzip2 dav1d xz
 
+# The crypto protocol is what FFmpeg's HLS demuxer opens AES-128 encrypted segments with.
+# The rtmp and rtmps protocols are for winedmo's RTMP support, which Media Foundation on
+# Windows does not have (patches/ge-video-rework, "winedmo: Play RTMP streams.").
 FFMPEG_CONFIGURE_ARGS := \
 	--enable-shared \
 	--disable-static \
@@ -377,6 +380,9 @@ FFMPEG_CONFIGURE_ARGS := \
 	--enable-libdav1d \
 	--enable-demuxers \
 	--enable-protocol=https \
+	--enable-protocol=crypto \
+	--enable-protocol=rtmp \
+	--enable-protocol=rtmps \
 	--enable-decoders \
 	--enable-encoders \
 	--enable-bsfs \
@@ -501,7 +507,7 @@ $(eval $(call rules-makedep,steamexe,aarch64))
 ##
 
 PIPER_PHONEMIZE_SOURCE_ARGS = \
-  --exclude lib/**/*
+  --exclude lib
 
 PIPER_PHONEMIZE_x86_64_CMAKE_ARGS = -DONNXRUNTIME_URL=https://proton-archive.steamos.cloud/download/onnx/onnxruntime-linux-x64-1.14.1.tgz
 PIPER_PHONEMIZE_aarch64_CMAKE_ARGS = -DONNXRUNTIME_URL=https://proton-archive.steamos.cloud/download/onnx/onnxruntime-linux-aarch64-1.14.1.tgz
@@ -880,6 +886,45 @@ $(OBJ)/.d7vk-post-source:
 
 
 ##
+## cnc-ddraw
+##
+
+# cnc-ddraw provides another 32-bit ddraw.dll, for 2D DirectDraw games. The
+# proton script only uses it instead of D7VK where it is asked for.
+CNC_DDRAW_i386_SOURCE_DATE_EPOCH := $(shell expr $(i386_SOURCE_DATE_EPOCH) - 3)
+
+CNC_DDRAW_LDFLAGS = -Wl,--enable-stdcall-fixup -static -shared
+
+$(eval $(call rules-source,cnc-ddraw,$(SRCDIR)/cnc-ddraw))
+$(eval $(call create-rules-common,cnc-ddraw,CNC_DDRAW,i386,windows))
+
+$(OBJ)/.cnc-ddraw-post-source:
+	mkdir -p $(DST_LIBDIR)/wine/cnc-ddraw
+	rm -rf $(DST_LIBDIR)/wine/cnc-ddraw/version
+	echo "$(shell git -C $(SRCDIR)/cnc-ddraw rev-parse HEAD 2>/dev/null || echo no-git-repo-info)" > $(DST_LIBDIR)/wine/cnc-ddraw/version
+	touch $@
+
+$(OBJ)/.cnc-ddraw-i386-configure:
+	touch $@
+
+# The Makefile has no header dependencies, --delete removes the old objects.
+$(OBJ)/.cnc-ddraw-i386-build:
+	@echo ":: building cnc-ddraw-i386..." >&2
+	rsync -arx --delete "$(CNC_DDRAW_SRC)/" "$(CNC_DDRAW_i386_OBJ)/"
+	+env $(CNC_DDRAW_i386_ENV) \
+	$(MAKE) -C "$(CNC_DDRAW_i386_OBJ)" \
+	    CC="$(i386-windows_TARGET)-gcc" \
+	    WINDRES="$(i386-windows_TARGET)-windres" \
+	    CFLAGS="-Iinc -Wall -std=c99 $(i386_CFLAGS) $(CFLAGS)" \
+	    LDFLAGS="$(CNC_DDRAW_LDFLAGS) $(i386_LDFLAGS) $(LDFLAGS)" \
+	    COMMIT="$(shell git -C $(SRCDIR)/cnc-ddraw rev-parse --short=7 HEAD 2>/dev/null || echo UNKNOWN)" \
+	    BRANCH="GE-Proton"
+	mkdir -p $(CNC_DDRAW_i386_LIBDIR)/wine/cnc-ddraw/i386-windows
+	cp -a "$(CNC_DDRAW_i386_OBJ)/ddraw.dll" $(CNC_DDRAW_i386_LIBDIR)/wine/cnc-ddraw/i386-windows/
+	touch $@
+
+
+##
 ## dxvk-nvapi
 ##
 
@@ -1086,6 +1131,11 @@ $(OBJ)/.fex-post-source:
 	git -C $(SRCDIR)/FEX describe --abbrev=7 > $(FEX_SRC)/.git_describe
 	git -C $(SRCDIR)/FEX rev-parse --short=7 HEAD > $(FEX_SRC)/.git_rev
 	touch $@
+
+# share contents is duplicated between FEX arm64ec and aarch64 targets - only copy one
+$(OBJ)/.fex-aarch64-post-build:
+	mkdir -p $(DST_DIR)/share/fex-emu
+	cp -a $(FEX_aarch64_DST)/share/fex-emu/* $(DST_DIR)/share/fex-emu
 
 FEX_UNIXLIB_CMAKE_ARGS = $(FEX_COMMON_CMAKE_ARGS)
 
@@ -1758,7 +1808,7 @@ endif
 ## default_pfx
 ##
 
-default_pfx: wine lsteamclient steamexe vrclient dxvk d7vk dxvk-nvapi dxvk-igdext vkd3d-proton
+default_pfx: wine lsteamclient steamexe vrclient dxvk d7vk cnc-ddraw dxvk-nvapi dxvk-igdext vkd3d-proton
 	find $(DST_LIBDIR)/wine -type f -execdir chmod a-w '{}' '+'
 	rm -rf $(abspath $(DIST_PREFIX))
 	rm -rf $(abspath $(DIST_PREFIX_ARM64))
