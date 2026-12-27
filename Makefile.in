@@ -1145,7 +1145,7 @@ $(eval $(call rules-source,fex_unixlib,$(SRCDIR)/FEX/Source/Windows/UnixLib))
 $(eval $(call rules-cmake,fex_unixlib,aarch64,unix))
 
 $(OBJ)/.fex_unixlib-post-source:
-	git -C $(SRCDIR)/FEX describe --abbrev=7 > $(FEX_UNIXLIB_SRC)/.git_describe
+	git -C $(SRCDIR)/FEX describe --tags --abbrev=7 --always > $(FEX_UNIXLIB_SRC)/.git_describe
 	git -C $(SRCDIR)/FEX rev-parse --short=7 HEAD > $(FEX_UNIXLIB_SRC)/.git_rev
 	touch $@
 
