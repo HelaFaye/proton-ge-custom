@@ -1,6 +1,16 @@
 name: Development
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      target_arch:
+        description: Build architecture
+        type: choice
+        options:
+          - x86_64
+          - arm64
+        default: x86_64
+        required: true
 
 concurrency:
   group: ${{ github.ref_name }}
@@ -35,9 +45,9 @@ jobs:
         echo "branch=${GITHUB_HEAD_REF:-${GITHUB_REF#refs/heads/}}" >> $GITHUB_OUTPUT
 
   build:
-    name: Build
+    name: Build (${{ inputs.target_arch }})
     needs: version
     uses: ./.github/workflows/_job_build.yml
     with:
-      name: ${{ needs.version.outputs.full_desc }}-${{ needs.version.outputs.branch }}
-
+      name: ${{ needs.version.outputs.full_desc }}-${{ needs.version.outputs.branch }}-${{ inputs.target_arch }}
+      target_arch: ${{ inputs.target_arch }}
