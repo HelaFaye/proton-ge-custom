@@ -129,8 +129,7 @@ def run_proton_case(proton, dist, fixture, work, mode):
         f"Proton mapped the telemetry directory incorrectly: {config!r}",
     )
 
-    telemetry_file = telemetry_dir / "fex-telemetry-smoke.exe.memory-access.jsonl"
-    return result.returncode, telemetry_file
+    return result.returncode, telemetry_dir
 
 
 def main():
@@ -177,16 +176,24 @@ def main():
         machine = pe_machine(fixture)
         require(machine == 0x8664, f"Expected x86-64 PE machine 0x8664, got 0x{machine:04x}")
 
-        baseline_rc, baseline_file = run_proton_case(proton, dist, fixture, temporary_root, "disabled")
-        telemetry_rc, telemetry_file = run_proton_case(proton, dist, fixture, temporary_root, "enabled")
+        baseline_rc, baseline_dir = run_proton_case(proton, dist, fixture, temporary_root, "disabled")
+        telemetry_rc, telemetry_dir = run_proton_case(proton, dist, fixture, temporary_root, "enabled")
         require(baseline_rc == telemetry_rc == 0, "Telemetry changed the guest fixture's exit status")
-        require(not baseline_file.exists(), f"Telemetry-off run unexpectedly produced {baseline_file}")
-        require(telemetry_file.is_file(), f"Telemetry-on run did not produce {telemetry_file}")
+        baseline_files = list(baseline_dir.glob("*.memory-access.jsonl"))
+        require(not baseline_files, f"Telemetry-off run unexpectedly produced {baseline_files}")
+        telemetry_files = sorted(telemetry_dir.glob("*.memory-access.jsonl"))
+        require(telemetry_files, f"Telemetry-on run did not produce a memory-access JSONL file in {telemetry_dir}")
 
-        lines = [json.loads(line) for line in telemetry_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+        lines = [
+            json.loads(line)
+            for telemetry_file in telemetry_files
+            for line in telemetry_file.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
         metadata = next((line for line in lines if line.get("type") == "metadata"), None)
         accesses = [line for line in lines if line.get("type") == "access"]
-        summary = next((line for line in lines if line.get("type") == "summary"), None)
+        summaries = [line for line in lines if line.get("type") == "summary"]
+        summary = summaries[0] if summaries else None
         require(metadata and metadata.get("schema") == "fex-memory-access-jsonl-v1", "Missing FEX JSONL metadata header")
         require(metadata.get("backend") == "fex-aarch64-jit", f"Unexpected backend metadata: {metadata!r}")
         require(summary is not None, "Missing telemetry summary record")
@@ -205,7 +212,8 @@ def main():
         print(f"  Access records: {len(accesses)}")
         print(f"  Widths: {sorted(widths)}")
         print(f"  Directions: {sorted(directions)}")
-        print(f"  Export summary: {summary}")
+        print(f"  Output files: {[path.name for path in telemetry_files]}")
+        print(f"  Export summaries: {summaries}")
         print("  Proven path: Proton env -> generated FEX_APP_CONFIG -> Wine WoW64 FEXCore -> JSONL shutdown export")
 
 
