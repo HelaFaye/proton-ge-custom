@@ -11,18 +11,24 @@ concurrency:
   group: ${{ github.ref_name }}
   cancel-in-progress: true
 
-# Release builds are named <tag>-<arch>, like the builds uploaded by hand:
-# GE-Proton11-19-x86_64.tar.gz and .sha512sum, with a GE-Proton11-19-x86_64
-# folder inside. The build name sets all of these, and it is also the name the
-# upload job looks for on the release. A build named after the tag alone was
-# uploaded next to the x86_64 build that was already there, and download tools
-# picked up the wrong file.
+# Release artifact architecture names follow the README's installer contract:
+# x86_64 and aarch64. The build system's target_arch value for the aarch64
+# package is arm64.
 jobs:
   build:
-    name: Build
+    name: Build ${{ matrix.artifact_arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - artifact_arch: x86_64
+            target_arch: x86_64
+          - artifact_arch: aarch64
+            target_arch: arm64
     uses: ./.github/workflows/_job_build.yml
     with:
-      name: ${{ github.ref_name }}-x86_64
+      name: ${{ github.ref_name }}-${{ matrix.artifact_arch }}
+      target_arch: ${{ matrix.target_arch }}
 
   release:
     name: Release
@@ -54,12 +60,14 @@ jobs:
         GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         
   upload:
-    name: Upload
+    name: Upload ${{ matrix.name }}
     needs: release
     strategy:
+      fail-fast: false
       matrix:
         include:
           - name: ${{ github.ref_name }}-x86_64
+          - name: ${{ github.ref_name }}-aarch64
     uses: ./.github/workflows/_job_upload.yml
     with:
       version: ${{ github.ref_name }}

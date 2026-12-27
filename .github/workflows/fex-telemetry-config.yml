@@ -1,0 +1,68 @@
+name: FEX telemetry configuration
+
+on:
+  pull_request:
+    paths:
+      - "proton"
+      - "user_settings.sample.py"
+      - "FEX_Config.json"
+      - ".gitmodules"
+      - "FEX"
+      - "Makefile.in"
+      - "configure.sh"
+      - "tests/test_fex_telemetry_options.py"
+      - "tests/test_fex_git_metadata.py"
+      - "tests/test_arm64_strip_flags.py"
+      - ".github/patches/0001-build-strip-binaries-early.patch"
+      - "tests/test_fex_telemetry_runtime.py"
+      - "docs/FEX-TELEMETRY.md"
+      - ".github/workflows/_job_build.yml"
+      - ".github/workflows/fex-telemetry-config.yml"
+      - ".github/workflows/devel.yml"
+  push:
+    branches: [master]
+    paths:
+      - "proton"
+      - "user_settings.sample.py"
+      - "FEX_Config.json"
+      - ".gitmodules"
+      - "FEX"
+      - "Makefile.in"
+      - "configure.sh"
+      - "tests/test_fex_telemetry_options.py"
+      - "tests/test_fex_git_metadata.py"
+      - "tests/test_arm64_strip_flags.py"
+      - ".github/patches/0001-build-strip-binaries-early.patch"
+      - "tests/test_fex_telemetry_runtime.py"
+      - "docs/FEX-TELEMETRY.md"
+      - ".github/workflows/_job_build.yml"
+      - ".github/workflows/fex-telemetry-config.yml"
+      - ".github/workflows/devel.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test Proton-to-FEX integration helpers
+        run: |
+          python3 tests/test_fex_telemetry_options.py
+          python3 tests/test_fex_git_metadata.py
+          python3 tests/test_arm64_strip_flags.py
+          python3 -m py_compile tests/test_fex_telemetry_runtime.py
+
+  package-arm64:
+    name: Package GE-Proton ARM64
+    if: github.event_name == 'pull_request'
+    needs: test
+    uses: ./.github/workflows/_job_build.yml
+    with:
+      name: GE-Proton11-20-pr-${{ github.event.pull_request.number }}-arm64
+      target_arch: arm64
+      run_telemetry_smoke: true

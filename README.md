@@ -40,6 +40,9 @@
 - [Building](#building)
 - [Enabling](#enabling)
 - [Options](#options)
+	- [FEX guest memory-access telemetry](#fex-guest-memory-access-telemetry)
+- [Known Issues](#known-issues)
+	- [Hearthstone stuck at the opening box](#hearthstone-stuck-at-the-opening-box)
 - [Credits](#credits)
 	- [TKG (Etienne Juvigny)](#tkg-etienne-juvigny)
 	- [Guy1524 (Derek Lesho)](#guy1524-derek-lesho)
@@ -69,6 +72,7 @@ Things it contains that Valve's Proton currently does not:
 - Various upstream Wine patches backported
 - Various wine-staging patches applied as they become needed
 - NTSync enablement if the kernel supports it.
+- On ARM64, integrates the fork-local [HelaFaye/FEX](https://github.com/HelaFaye/FEX) runtime and exposes opt-in guest memory-access telemetry.
 
 ## Notes
 
@@ -633,12 +637,16 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 | Compat config string  | Environment Variable           | Description  |
 | :-------------------- | :----------------------------- | :----------- |
 |                       | <tt>PROTON_LOG</tt>            | Convenience method for dumping a useful debug log to `$HOME/steam-$APPID.log`. For more thorough logging, use `user_settings.py`. |
+|                       | <tt>PROTON_FEX_MEMORY_ACCESS_TELEMETRY</tt> | Set to `1` to enable FEX's experimental scalar guest memory-access telemetry on ARM64; it is off by default. Set to `0` to explicitly disable event collection. This is structured telemetry, not a Wine debug log. |
+|                       | <tt>PROTON_FEX_DISABLE_TELEMETRY</tt> | Set to `1` to disable all FEX telemetry, including memory-access events. This global kill switch takes precedence over `PROTON_FEX_MEMORY_ACCESS_TELEMETRY`. |
+|                       | <tt>PROTON_FEX_TELEMETRY_DIRECTORY</tt> | Optional absolute host path for FEX telemetry output. FEX creates the directory if needed. Applies to Proton-generated FEX app config. |
 |                       | <tt>PROTON_DUMP_DEBUG_COMMANDS</tt> | When running a game, Proton will write some useful debug scripts for that game into `$PROTON_DEBUG_DIR/proton_$USER/`. |
 |                       | <tt>PROTON_DEBUG_DIR</tt>      | Root directory for the Proton debug scripts, `/tmp` by default. |
 | <tt>wined3d</tt>      | <tt>PROTON_USE_WINED3D</tt>    | Use OpenGL-based wined3d instead of Vulkan-based DXVK for d3d11 and d3d10. This used to be called `PROTON_USE_WINED3D11`, which is now an alias for this same option. |
 | <tt>nod8vk</tt>       | <tt>PROTON_NO_D8VK</tt>        | Use OpenGL-based wined3d instead of DXVK's d8vk for d3d8 games. d8vk is the default, and is also disabled by `PROTON_USE_WINED3D`. `PROTON_DXVK_D3D8` is no longer needed. |
 | <tt>nod7vk</tt>       | <tt>PROTON_NO_D7VK</tt>        | Use Wine's ddraw instead of D7VK for 32-bit D3D7/6/5/3 games. D7VK is the default (DirectDraw-only calls are passed through to Wine's ddraw), and is also disabled by `PROTON_USE_WINED3D`. `PROTON_USE_D7VK` is no longer needed. |
 | <tt>cncddraw</tt>     | <tt>PROTON_USE_CNC_DDRAW</tt>  | Use [cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw) instead of D7VK for 32-bit 2D DirectDraw games. On by default for Warcraft II: Battle.net Edition (`umu-w2bn`), Warcraft: Orcs & Humans (`umu-war1`), Diablo (`umu-drtl`) and Diablo: Hellfire (`umu-drtl2`), `PROTON_USE_CNC_DDRAW=0` turns it off. Its settings are in `C:\windows\syswow64\ddraw.ini` of the prefix (a section for the game overrides `[ddraw]`), or in the file named by `CNC_DDRAW_CONFIG_FILE`. |
+|                       | <tt>PROTON_DOSBOX_WINDOWED</tt> | DOSBox games (`dosbox*.exe` launched directly) are started with `-fullscreen`, using the `fullresolution` of their `dosbox.conf`. Set to `1` to keep the window. Alt+Enter still switches in the game. |
 | <tt>nod3d12</tt>      | <tt>PROTON_NO_D3D12</tt>       | Disables DX12. |
 | <tt>nod3d11</tt>      | <tt>PROTON_NO_D3D11</tt>       | Disables DX11. |
 | <tt>nod3d10</tt>      | <tt>PROTON_NO_D3D10</tt>       | Disables DX10. |
@@ -674,7 +682,8 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 | `sdlinput`           | `PROTON_USE_SDL` or `PROTON_PREFER_SDL` | Uses SDL input instead of HIDRAW/Steam Input. |
 |                      | `PROTON_SONY_DUALSENSE_EDGE_AS_DUALSENSE` | Expose a native DualSense Edge as a regular DualSense to games without Edge support. Enabled automatically for Diablo IV; set to `0` to disable. Skipped when a Steam Input virtual controller is present. Physical controller identity and native reports are preserved for audio, haptics, and hotplug handling. |
 |                      | `PROTON_DUALSENSE_BT_AS_USB` | Enabled by default when Steam Input is disabled for the game: a Bluetooth-connected DualSense or DualSense Edge is presented to games as a wired (USB) controller, so games that only support the USB protocol get adaptive triggers, lightbar, player LEDs, rumble, motion and touchpad over Bluetooth. Set to `0` to keep the Bluetooth report layout. |
-|                      | `PROTON_DUALSENSE_BT_HAPTICS` | Enabled by default together with `PROTON_DUALSENSE_BT_AS_USB`: games get the controller's four-channel audio endpoint and its HD haptics (channels 3 and 4) are sent to the Bluetooth controller. Controller speaker audio is not sent over Bluetooth. Set to `0` to disable. |
+|                      | `PROTON_DUALSENSE_BT_HAPTICS` | Enabled by default together with `PROTON_DUALSENSE_BT_AS_USB`: games get the controller's four-channel audio endpoint, and its HD haptics (channels 3 and 4) and speaker audio (channels 1 and 2) are sent to the Bluetooth controller. Speaker audio is played by headphones plugged into the controller, otherwise by its speaker. Set to `0` to disable both. |
+|                      | `PROTON_DUALSENSE_SPEAKER` | Set to `0` to mute the speaker of a DualSense or DualSense Edge, over USB and Bluetooth, for games that have no setting for it. Haptics keep working, and so do headphones plugged into the controller (over USB this needs Linux 6.18 or newer: older kernels do not report the headphone jack, so headphones are muted as well). |
 |                      | `PROTON_DUALSHOCK4_BT_AS_USB` | Enabled by default when Steam Input is disabled for the game: a Bluetooth-connected DualShock 4 is presented to games as a wired (USB) controller with the USB report layout, so games that only handle a wired DualShock 4 get correct input, rumble, lightbar, motion and touchpad over Bluetooth. Set to `0` to keep the Bluetooth report layout. |
 |                      | `PROTON_DUALSHOCK4_BT_AUDIO` | Enabled by default together with `PROTON_DUALSHOCK4_BT_AS_USB`: games get the controller's stereo speaker and headset microphone endpoints. Speaker audio is sent to the Bluetooth controller's speaker, or to a headset plugged into the controller, and the microphone of a plugged-in headset is captured over Bluetooth. Set to `0` to disable. |
 |                      | `PROTON_SONY_BT_STEADY_REPORTS` | Enabled by default: when a Bluetooth DualShock 4 or DualSense is presented to the game as a wired DualShock 4, the last controller state is repeated whenever a Bluetooth report is late, so the game gets a steady report stream like from a wired controller. This stops games such as God of War from releasing held buttons over Bluetooth. Repeats stop after 200 ms without a real report. Set to `0` to disable. |
@@ -696,7 +705,7 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 |                      | `PROTON_USE_X11_EXCLUSIVE` | Under Wine-Wayland, use `winex11.drv` only for the executable specified by this value. Accepts an exact executable basename such as `Launcher.exe` or a case-insensitive Windows path fragment such as `Vendor\\Launcher.exe`; other processes remain on Wine-Wayland. |
 | `winebth`            | `PROTON_ENABLE_WINEBTH`        | Enables `winebth.sys`, Wine's Bluetooth driver, which is disabled by default. Needed for Bluetooth LE devices such as smart trainers and controllers in Zwift or Rouvy. Requires BlueZ. |
 | `wow64`              | `PROTON_USE_WOW64`             | Enables wow64. |
-|                      | `WAYLANDDRV_PRIMARY_MONITOR`   | Specify primary monitor where the value is something like `eDP-1`. Requires the Wayland driver. |
+|                      | `PROTON_WAYLAND_MONITOR` or `WAYLANDDRV_PRIMARY_MONITOR` | Name of the monitor that games see as the primary one and usually open on, such as `eDP-1`. If both are set, `PROTON_WAYLAND_MONITOR` takes precedence. Without it, the primary monitor of the desktop is used, or on desktops without that setting (Hyprland, Sway, labwc) the one with the highest resolution times refresh rate. On Niri it is the monitor where Steam or another X11 window last had the focus, unless another one has a higher refresh rate and at least the same resolution. Requires the Wayland driver. |
 |                      | `PROTON_ENABLE_MEDIACONV`      | Enable media converter for winegstreamer. This is not needed for winedmo, since the mediaconverter implementation of the codecs doesn't override the underlying implementation. |
 |                      | `WAYLANDDRV_RAWINPUT`          | A value of 0 disables unaccelerated input and uses accelerated input. Any positive real number (like 0.5) adjusts the sensitivity of rawinput. Requires the Wayland driver. |
 |                      | `WAYLANDDRV_COMPOSITE_OWNED_WINDOWS` | Set to `0` to give a caption-less popup owned by another process's window its own surface again, instead of having the owner's process draw it inside its window (Autodesk Fusion's Dynamic Input box in drawings). Requires the Wayland driver. |
@@ -704,6 +713,36 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 |                      | `PROTON_NO_MIDI_SYNTH`         | Disables the built-in MIDI synth, used for MIDI music when the host has no MIDI device or synth of its own. |
 |                      | `PROTON_MIDI_SOUNDFONT`        | Absolute path to an uncompressed `.sf2` sound font for the built-in MIDI synth. Defaults to the bundled GeneralUser GS. `.sf3` files aren't supported. |
 | `lowlatencylayer`    | `LOW_LATENCY_LAYER`            | Enables [low_latency_layer](https://github.com/Korthos-Software/low_latency_layer). |
+
+### FEX guest memory-access telemetry
+
+On ARM64, Proton can pass per-game telemetry controls to the bundled FEX runtime. These controls only affect the FEX app configuration that Proton generates; they do not change Wine, DXVK or VKD3D-Proton logging.
+
+- `PROTON_FEX_MEMORY_ACCESS_TELEMETRY=1` enables FEX's experimental scalar guest memory-access event collector. It is off by default and can add substantial runtime overhead.
+- `PROTON_FEX_MEMORY_ACCESS_TELEMETRY=0` explicitly leaves that collector disabled.
+- `PROTON_FEX_DISABLE_TELEMETRY=1` disables all FEX telemetry, including the memory-access collector. This global FEX kill switch takes precedence if both variables are set.
+- `PROTON_FEX_TELEMETRY_DIRECTORY=/absolute/path` redirects FEX telemetry output. The directory is created by FEX when possible.
+
+FEX's ARM64 JIT currently records completed 1-, 2-, 4- and 8-byte scalar GPR guest reads and writes, with guest address and guest RIP when provenance is available. It writes a separate `<application>.memory-access.jsonl` file using schema `fex-memory-access-jsonl-v1`; the file includes guest addresses and instruction locations and should be treated as potentially sensitive local diagnostic data. This is not a measurement of physical DRAM, PCIe or storage traffic. Vector, gather, atomic and other unimplemented access classes are not covered.
+
+Without `PROTON_FEX_TELEMETRY_DIRECTORY`, the FEX fork uses its normal telemetry location. For Proton's Steam-enabled FEX build this is under `$STEAM_COMPAT_DATA_PATH/fex-emu/Telemetry/`; FEX's other data and cache paths are separate. A supplied `FEX_APP_CONFIG` is respected unchanged and bypasses Proton's generated configuration, so these `PROTON_FEX_*` options are not merged into a user-supplied file.
+
+These controls are separate from `PROTON_LOG`, `WINEDEBUG`, `DXVK_LOG_LEVEL` and `VKD3D_DEBUG`. Those settings control diagnostic logging, not structured FEX memory-access events.
+
+## Known Issues
+
+### Hearthstone stuck at the opening box
+
+On a new prefix, Hearthstone can stop at the opening box animation: the centre disk never appears or can't be clicked, and relaunching sometimes gets a little further. This is a bug in how the game runs under Proton. It happens whether the game is started from the official Battle.net client or from a third-party launcher such as openbattlenet, so the launcher isn't the cause, and it also happens with Valve's Proton (Experimental, 10 and 11). The deadlock is in the game's own startup code (described below), so there's no Proton-side fix yet, only the workaround.
+
+It happens while your account still has the yearly Standard set rotation intro pending. The intro blocks all dialogs while it waits for the startup popups to finish. If a Lucky Draw event popup comes up during that wait (more likely the longer the in-game message window stays open), it is blocked and never shows, and the intro waits forever.
+
+Workaround (needed once per account per yearly rotation):
+
+1. Relaunch until the centre disk appears and you can click it. Closing the in-game message window right away helps.
+2. On the Wild / Standard / Casual screen that follows, finish the whole walkthrough instead of quitting there.
+
+Finishing the walkthrough saves the intro as completed on your Blizzard account, so later launches and new prefixes go straight through. There is no prefix or `options.txt` setting that skips it, because the game only reads these settings from your account.
 
 ## Credits
 

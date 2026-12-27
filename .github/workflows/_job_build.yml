@@ -6,14 +6,38 @@ on:
       name:
         required: true
         type: string
+      target_arch:
+        required: false
+        type: string
+        default: x86_64
+      run_telemetry_smoke:
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   proton:
-    name: Build ${{ inputs.name }}
-    # ubuntu-26.04's Docker 29.4.2 breaks 32-bit socket calls in the SDK container, and wineboot with them:
-    # https://github.com/actions/runner-images/issues/14790
-    runs-on: ubuntu-24.04
+    name: Build ${{ inputs.name }} (${{ inputs.target_arch }})
+    # Pin to Ubuntu 24.04: Docker 29.4.2 on ubuntu-26.04 breaks 32-bit socket
+    # calls in the SDK container, and wineboot with them.
+    runs-on: ${{ inputs.target_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
+      - name: Validate native build runner
+        env:
+          TARGET_ARCH: ${{ inputs.target_arch }}
+        run: |
+          host_arch="$(uname -m)"
+          if [ "$TARGET_ARCH" = "arm64" ]; then
+            test "$host_arch" = "aarch64"
+          elif [ "$TARGET_ARCH" = "x86_64" ]; then
+            test "$host_arch" = "x86_64"
+          else
+            echo "Unsupported TARGET_ARCH: $TARGET_ARCH" >&2
+            false
+          fi
+          docker --version
+          df -h /
+
       - name: Cleanup disk space
         uses: endersonmenezes/free-disk-space@v3
         with:
@@ -41,9 +65,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.ccache
-          key: ccache-proton-${{ github.run_id }}
+          key: ccache-proton-${{ inputs.target_arch }}-${{ github.run_id }}
           restore-keys: |
-            ccache-proton
+            ccache-proton-${{ inputs.target_arch }}
 
       - name: Checkout
         uses: actions/checkout@v6
@@ -52,24 +76,77 @@ jobs:
           fetch-tags: true
           submodules: false
 
+      - name: Test Proton-to-FEX integration helpers
+        run: |
+          python3 tests/test_fex_telemetry_options.py
+          python3 tests/test_fex_git_metadata.py
+          python3 tests/test_arm64_strip_flags.py
+
       - name: Patch
         run: |
-          git submodule update --init --filter=tree:0 --recursive
+          git submodule update --init --filter=tree:0 --recursive --jobs="$(nproc)"
           # apply proton-ge-custom patches
           ./patches/protonprep-valve-staging.sh || true
-          # strip binaries at compile time to save space in the runner
+          # Keep compiler checks clean; the early-strip patch uses linker-only stripping.
           patch -Np1 -i ./.github/patches/0001-build-strip-binaries-early.patch
           mkdir ./build
 
       - name: Configure
         working-directory: ./build
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+          TARGET_ARCH: ${{ inputs.target_arch }}
         run: |
-          ../configure.sh --build-name=${{ inputs.name }} --container-engine=docker
+          ../configure.sh --build-name="$BUILD_NAME" --target-arch="$TARGET_ARCH" --container-engine=docker
+
+      - name: Probe ARM64 SDK atomic compiler support
+        if: ${{ inputs.target_arch == 'arm64' }}
+        run: |
+          sdk_image="$(make --silent --file Makefile.in SRCDIR="$GITHUB_WORKSPACE" TARGET_ARCH=arm64 get-steamrt-image)"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -w "$GITHUB_WORKSPACE" \
+            "$sdk_image" \
+            bash tests/probe_arm64_atomics.sh
 
       - name: Make ${{ inputs.name }}
         working-directory: ./build
         run: |
-          make -j$(nproc) redist
+          if make -j"$(nproc)" redist; then
+            echo "GE-Proton package build completed."
+          else
+            echo "GE-Proton package build failed; collecting relevant Meson diagnostics." >&2
+            for meson_log in obj-*/meson-logs/meson-log.txt; do
+              if [ -f "$meson_log" ] && grep -Eq 'stdatomic.h|GCC-style atomics|ERROR:' "$meson_log"; then
+                echo "===== $meson_log =====" >&2
+                tail -n 220 "$meson_log" >&2
+              fi
+            done
+            false
+          fi
+
+      - name: Verify packaged FEX configuration
+        if: ${{ inputs.target_arch == 'arm64' }}
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+        run: |
+          archive="./build/${BUILD_NAME}.tar.gz"
+          test -s "$archive"
+          tar -tzf "$archive" | grep -Fx "${BUILD_NAME}/files/share/fex-emu/Config.json"
+
+      - name: Run Proton-to-FEX telemetry guest smoke
+        if: ${{ inputs.target_arch == 'arm64' && inputs.run_telemetry_smoke }}
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+        run: |
+          sdk_image="$(make --silent --file Makefile.in SRCDIR="$GITHUB_WORKSPACE" TARGET_ARCH=arm64 get-steamrt-image)"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -w "$GITHUB_WORKSPACE" \
+            "$sdk_image" \
+            python3 tests/test_fex_telemetry_runtime.py \
+              --dist "$GITHUB_WORKSPACE/build/$BUILD_NAME/files" \
+              --work "$GITHUB_WORKSPACE/build/fex-telemetry-smoke"
 
       - name: Save cache
         id: ccache-save
@@ -90,4 +167,3 @@ jobs:
         with:
           name: ${{ inputs.name }}.sha512sum
           path: ./build/${{ inputs.name }}.sha512sum
-

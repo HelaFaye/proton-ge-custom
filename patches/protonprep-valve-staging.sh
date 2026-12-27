@@ -46,8 +46,11 @@ apply_all_in_dir() {
     pushd d7vk
     git reset --hard HEAD
     git clean -xdf
-    # Peggle Deluxe on widescreen monitors: top left 800x600 of the screen shown enlarged (#1056).
-    apply_patch "../patches/d7vk/d3d7-use-the-flip-chain-for-the-back-buffer-with-an-off-screen-render-target.patch"
+    # Peggle Deluxe: enlarged picture on widescreen monitors, black flicker with custom cursors (#1056).
+    # https://github.com/WinterSnowfall/d7vk/pull/280, drop it when the submodule contains it.
+    apply_patch "../patches/d7vk/meta-work-around-resized-offscreen-rt-present-blits-pr280.patch"
+    # Goes with it, also after a merge unless their profile sets it: black picture when the mouse first moves in a static menu.
+    apply_patch "../patches/d7vk/util-emulate-the-front-buffer-for-popcap-games.patch"
     # Gabriel Knight 3: the software cursor leaves trails in the main menu (Flip didn't swap the buffers).
     apply_patch "../patches/d7vk/ddraw-swap-the-buffers-on-flip-with-an-emulated-front-buffer.patch"
     popd
@@ -60,6 +63,12 @@ apply_all_in_dir() {
     # Diablo and Hellfire: their title screen and menus were white (never-drawn Storm dialogs), borderless as well.
     apply_patch "../patches/cnc-ddraw/ddraw-keep-storm-dialogs-drawn-on-wine.patch"
     apply_patch "../patches/cnc-ddraw/config-add-diablo-and-hellfire-settings-for-wine.patch"
+    # Diablo and Hellfire: submenu items missing until hovered (Storm draws its controls only on an erase).
+    apply_patch "../patches/cnc-ddraw/ddraw-ask-storm-dialogs-for-an-erase-on-wine.patch"
+    # Diablo and Hellfire: small window and flickering menus after the intro, Battle.net screens included.
+    apply_patch "../patches/cnc-ddraw/ddraw-show-storm-dialogs-through-the-game-window-on-wine.patch"
+    # All cnc-ddraw games: renderer=auto uses Direct3D 9 (DXVK, Vulkan) instead of OpenGL.
+    apply_patch "../patches/cnc-ddraw/renderer-prefer-direct3d9-on-proton.patch"
     popd
 
     pushd openvr
@@ -393,6 +402,14 @@ apply_all_in_dir() {
     apply_patch "../patches/game-patches/ace-lsass-samss-service-stub.patch"
     apply_patch "../patches/game-patches/ace-wineboot-start-samss-service.patch"
 
+    # World of Warcraft speaks "<bookmark mark='Start'/>text<bookmark mark='End'/>" through SAPI
+    # and needs the bookmark events (with winePlatformTTS=1). Only what WoW uses is implemented.
+    echo "WINE: -GAME FIXES- add SAPI voice events and SAPI XML bookmarks for World of Warcraft text to speech"
+    apply_patch "../patches/game-patches/wow-sapi-voice-events.patch"
+    apply_patch "../patches/game-patches/wow-sapi-xml-bookmarks.patch"
+    apply_patch "../patches/game-patches/wow-protontts-bookmarks-and-silence.patch"
+    apply_patch "../patches/game-patches/wow-protontts-reused-voice-hang.patch"
+
 ### END GAME PATCH SECTION ###
 
 ### (2-5) WINE HOTFIX/BACKPORT SECTION ###
@@ -421,6 +438,10 @@ apply_all_in_dir() {
     # Call of Duty: Black Ops III black screen on HPET clocksource systems (ValveSoftware/Proton#864)
     echo "WINE: -HOTFIX- Use a coarse monotonic clock for Black Ops III"
     apply_patch "../patches/wine-hotfixes/pending/ntdll-use-coarse-monotonic-clock-for-bo3.patch"
+
+    # Call of Duty: broken audio (Modern Warfare remasters) and speed-ups (also Infinite Warfare) when one CPU's TSC is out of sync
+    echo "WINE: -HOTFIX- Keep some Call of Duty games off CPUs with an unsynced TSC"
+    apply_patch "../patches/wine-hotfixes/pending/ntdll-avoid-cpus-with-an-unsynced-tsc-for-call-of-duty.patch"
 
     echo "WINE: -HOTFIX- Support SHA-256 certificate hash properties for MTA"
     apply_patch "../patches/wine-hotfixes/mta-certificate/0001-crypt32-support-sha256-certificate-properties.patch"
@@ -582,6 +603,9 @@ apply_all_in_dir() {
 
     echo "WINE: -CUSTOM- Add nls to tools"
     apply_patch "../patches/proton/build_failure_prevention-add-nls.patch"
+
+    # WineHQ #52719: preserve seconds and hundredths in cmd batch files.
+    apply_patch "../patches/proton/wine-cmd-time.patch"
 
     echo "WINE: -CUSTOM- Add WINE_NO_WM_DECORATION option to disable window decorations so that borders behave properly"
     apply_patch "../patches/proton/0001-win32u-add-env-switch-to-disable-wm-decorations.patch"
@@ -887,8 +911,8 @@ apply_all_in_dir() {
     echo "WINE: -X11- wined3d: present the front buffer again while the X11 Steam overlay is open (overlay lag)"
     apply_patch "../patches/wine-hotfixes/pending/wined3d-present-the-front-buffer-again-while-the-x11-steam-overlay-is-open.patch"
 
-    echo "WINE: -WINED3D- defer the activation of minimized device windows (wrong size after restore)"
-    apply_patch "../patches/wine-hotfixes/pending/wined3d-defer-the-activation-of-minimized-device-windows.patch"
+    echo "WINE: -WINED3D- activate the device again after a minimized window is restored (wrong size after restore)"
+    apply_patch "../patches/wine-hotfixes/pending/wined3d-activate-the-device-again-after-a-minimized-window-is-restored.patch"
 
     echo "WINE: -X11- win32u, winex11: draw the child windows of exclusive fullscreen GL windows scaled (Star Wars Galactic Battlegrounds name prompt)"
     apply_patch "../patches/wine-hotfixes/pending/win32u-winex11-draw-the-child-windows-of-exclusive-fullscreen-gl-windows-scaled.patch"
@@ -908,7 +932,7 @@ apply_all_in_dir() {
     echo "WINE: -WIN32U- keep cursor positions inside their monitor when mapping them to the display mode (Lords of Magic edge scrolling)"
     apply_patch "../patches/wine-hotfixes/pending/win32u-keep-cursor-positions-inside-their-monitor.patch"
 
-    echo "WINE: -SERVER- don't send WM_MOUSEMOVE for relative moves that the cursor clip cancels out (Lords of Magic edge scrolling on Wayland)"
+    echo "WINE: -SERVER- don't send WM_MOUSEMOVE for moves that the cursor clip cancels out (Lords of Magic edge scrolling)"
     apply_patch "../patches/wine-hotfixes/pending/server-dont-send-wm-mousemove-for-relative-moves-against-the-clip.patch"
 
     echo "WINE: -WAYLAND- don't wait for the compositor on every front buffer flush (Lords of Magic slow on Wayland)"
@@ -965,6 +989,10 @@ apply_all_in_dir() {
     # after every other win32u/winex11 patch: follow-up to the child windows patch above
     echo "WINE: -X11- win32u, winex11: don't keep the surface of an exclusive fullscreen window for children with client surfaces (Return to Krondor black intro videos, #1028)"
     apply_patch "../patches/wine-hotfixes/pending/win32u-winex11-dont-keep-the-surface-of-exclusive-fullscreen-windows-for-children-with-client-surfaces.patch"
+
+    # follow-up to the two child windows patches above
+    echo "WINE: -X11- win32u: don't keep the surface of an exclusive fullscreen window covered by a child (Global VR frontends white window)"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-dont-keep-the-surface-of-exclusive-fullscreen-windows-covered-by-a-child.patch"
 
     echo "WINE: -WAYLAND- stack the client surface of pillarboxed fullscreen windows above the parent (Return to Krondor black title screen and menu on Wine-Wayland, #1028)"
     apply_patch "../patches/wine-hotfixes/pending/winewayland-stack-the-client-surface-of-pillarboxed-fullscreen-windows-above-the-parent.patch"
@@ -1198,9 +1226,94 @@ apply_all_in_dir() {
     echo "WINE: -WAYLAND- winewayland: add a switch for compositing owned windows of another process"
     apply_patch "../patches/wine-hotfixes/pending/winewayland-add-a-switch-for-compositing-owned-windows-of-another-process.patch"
 
-    # X11 on labwc/Wayfire: wlroots' X window manager can leave the X focus on a Wine window after a focus offer to a destroyed window, and keys then keep going to the previous app (Battle.net login). Use input hint True instead of WM_TAKE_FOCUS there; WINE_USE_TAKE_FOCUS=0/1 overrides
-    echo "WINE: -PENDING- winex11: don't use WM_TAKE_FOCUS under wlroots' X window manager"
-    apply_patch "../patches/wine-hotfixes/pending/winex11-dont-use-wm-take-focus-under-wlroots-focus-offers.patch"
+    # X11 on labwc/Wayfire: wlroots' X window manager can leave the X focus on a Wine window after a focus offer to a destroyed window, and keys then keep going to the previous app (Battle.net login). Take the focus away and set it again in that case
+    echo "WINE: -PENDING- winex11: take the X focus again when wlroots left it on the window"
+    apply_patch "../patches/wine-hotfixes/pending/winex11-take-the-x-focus-again-when-wlroots-left-it-on-the-window.patch"
+
+    # Wine-Wayland: endless maximize/restore loop of fixed-size windows on Hyprland, the screen flickered with several EVE Online clients (#1142, partly based on #1145 by Jeremy Attali)
+    echo "WINE: -WAYLAND- winewayland: don't ask again and again to restore a window that can't be maximized"
+    apply_patch "../patches/wine-hotfixes/pending/winewayland-dont-ask-again-and-again-to-restore-a-window-that-cant-be-maximized.patch"
+
+    # Random freezes of programs with several window threads: icons were drawn with the user lock held, and a window surface flush in another thread can need that lock (#1146, reported and analyzed by SysOp-410)
+    echo "WINE: -PENDING- win32u: don't hold the user lock while drawing an icon"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-dont-hold-the-user-lock-while-drawing-an-icon.patch"
+
+    # Wine-Wayland: hang when a program switches the input context of a window while another thread moves one, found with #1146
+    echo "WINE: -WAYLAND- win32u: don't call the IME driver with the user lock held"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-dont-call-the-ime-driver-with-the-user-lock-held.patch"
+
+    # Wine-Wayland: hang when a program changes the display mode while another thread creates or moves a window, found with #1146
+    echo "WINE: -WAYLAND- winewayland: don't look up monitors with the output mutex held"
+    apply_patch "../patches/wine-hotfixes/pending/winewayland-dont-look-up-monitors-with-the-output-mutex-held.patch"
+
+    # Crash (looks like a freeze) when a program changes an emulated display mode while another thread presents a window, found with #1146
+    echo "WINE: -PENDING- win32u: lock a scaled surface while its target is replaced"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-lock-a-scaled-surface-while-its-target-is-replaced.patch"
+
+    # The wineserver looped forever and froze the whole prefix when a program used a window that was being destroyed in FindWindowEx() or SetWindowPos(), or listed windows at that moment, found with #1146
+    echo "WINE: -PENDING- server: don't walk the window list from a window that isn't in it"
+    apply_patch "../patches/wine-hotfixes/pending/server-dont-walk-the-window-list-from-a-window-that-isnt-in-it.patch"
+
+    # DualSense: PROTON_DUALSENSE_SPEAKER=0 mutes the controller's speaker over USB and Bluetooth, haptics and plugged-in headphones keep playing (#1148)
+    echo "WINE: -PENDING- winepulse, winepipewire: add an option to mute the DualSense speaker"
+    apply_patch "../patches/wine-hotfixes/pending/winepulse-winepipewire-add-an-option-to-mute-the-dualsense-speaker.patch"
+
+    # Wine-Wayland: programs with vsync could hang when they hid or destroyed their window, on compositors without fifo-v1 like labwc (Peggle Deluxe when it switches to a window), found with #1056
+    echo "WINE: -WAYLAND- win32u, winewayland: discard a FIFO frame that lost its window"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-winewayland-discard-a-fifo-frame-that-lost-its-window.patch"
+
+    # Wine-Wayland: a key that was released while a program replaced its window stayed down and repeated (Alt+Enter in Peggle Deluxe switched twice), found with #1056
+    echo "WINE: -WAYLAND- winewayland: release keys that aren't held any more when a window gets the focus"
+    apply_patch "../patches/wine-hotfixes/pending/winewayland-release-keys-that-arent-held-any-more-when-a-window-gets-the-focus.patch"
+
+    # wine-staging's ws2_32-af_unix patchset (v11.0) resolves the path of every opened file twice and loses the first string (#1152)
+    # drop this when wine-staging is updated, its later versions don't do that
+    echo "WINE: -SERVER- don't leak the unix name of opened files"
+    apply_patch "../patches/wine-hotfixes/pending/server-dont-leak-the-unix-name-of-opened-files.patch"
+
+    # Layered windows (ULW_ALPHA / ULW_COLORKEY / LWA_COLORKEY, including SetParent child overlays such as Qt5/QCefView in Foundation: Galactic Frontier):
+    # hit-test against surface->shape_bitmap so transparent alpha=0 pixels pass clicks through to underlying game windows.
+    echo "WINE: -PENDING- win32u: hit-test layered windows against their surface alpha/color-key shape"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-hit-test-layered-window-surface-shape.patch"
+
+    # https://github.com/fitudao3788/wine-patches (softdenchi-fixes, split per DLL)
+    echo "WINE: -CUSTOM- SoftDenchi fixes (crypt32, imagehlp, msi)"
+    apply_all_in_dir "../patches/wine-hotfixes/softdenchi-fixes/"
+
+    # +microsecs time stamps in logs were wrong once the PC had been up for more than 10.67 days (64-bit overflow)
+    echo "WINE: ntdll: avoid an overflow in the +microsecs time stamps"
+    apply_patch "../patches/wine-hotfixes/pending/ntdll-avoid-an-overflow-in-the-microsecs-time-stamps.patch"
+
+    # Corporate Clash's Discord RPC client queries file information on its pipe handle right after opening
+    # it and closes the pipe before sending the handshake when those queries fail
+    echo "WINE: -PENDING- server, ntdll: implement named pipe metadata queries"
+    apply_patch "../patches/wine-hotfixes/pending/server-ntdll-implement-named-pipe-metadata-queries.patch"
+
+    # Windows Spatial Audio (ISpatialAudioClient), used by GTA V Enhanced: objects played on the wrong channels when a stream
+    # has both side and back objects, back centre or bottom objects, and the final frames of an ended object were dropped
+    echo "WINE: -SPATIAL AUDIO- mmdevapi: play static spatial audio objects on the right channels"
+    apply_all_in_dir "../patches/wine-hotfixes/spatial-audio/"
+
+    # Tray icons: a property that Wine doesn't have was answered with an empty string, budgie-panel aborted on it
+    echo "WINE: -PENDING- win32u: return an error for SNI properties that don't exist"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-return-an-error-for-sni-properties-that-do-not-exist.patch"
+
+    # Layered windows without attributes (helper windows of Tauri applications) were shown since the layered hit test patch
+    echo "WINE: -PENDING- win32u: don't treat the dummy surface as a layered surface"
+    apply_patch "../patches/wine-hotfixes/pending/win32u-do-not-treat-the-dummy-surface-as-a-layered-surface.patch"
+
+    # London Racer: Police Madness: white window for seconds before the intro video and the title screen, every display mode
+    # change waited for the wined3d backup window
+    echo "WINE: -PENDING- wined3d: use a message-only window as the backup window"
+    apply_patch "../patches/wine-hotfixes/pending/wined3d-use-a-message-only-window-as-the-backup-window.patch"
+
+    # Crash when a wined3d device is created, since the front buffer refresh patches above
+    echo "WINE: -PENDING- wined3d: don't access the swapchains of the device on the idle command stream thread"
+    apply_patch "../patches/wine-hotfixes/pending/wined3d-dont-access-the-swapchains-of-the-device-on-the-idle-command-stream-thread.patch"
+
+    # GTA V Enhanced froze while loading on NVIDIA: it calls ClipCursor in a loop, every call sent requests and commits
+    echo "WINE: -PENDING- winewayland: don't repeat unchanged pointer constraint requests"
+    apply_patch "../patches/wine-hotfixes/pending/winewayland-dont-repeat-unchanged-pointer-constraint-requests.patch"
 
     echo "WINE: RUN AUTOCONF TOOLS/MAKE_REQUESTS"
     autoreconf -f

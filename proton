@@ -25,6 +25,7 @@ from ctypes import CFUNCTYPE
 from ctypes import POINTER
 from ctypes import Structure
 from ctypes import addressof
+from ctypes import byref
 from ctypes import cast
 from ctypes import get_errno
 from ctypes import sizeof
@@ -32,6 +33,7 @@ from ctypes import c_int
 from ctypes import c_int64
 from ctypes import c_uint
 from ctypes import c_long
+from ctypes import c_ulong
 from ctypes import c_char_p
 from ctypes import c_void_p
 from ctypes import c_size_t
@@ -99,6 +101,33 @@ STANDARD_PREFIX_DIRECTORIES = (
     "drive_c/users/steamuser/Searches",
     "drive_c/users/steamuser/Videos",
 )
+
+def apply_fex_telemetry_options(app_config, env):
+    """Map explicit Proton telemetry controls to a generated FEX app config.
+
+    FEX memory-access telemetry is opt-in. DisableTelemetry is a separate,
+    global FEX kill switch and takes precedence inside FEX at runtime.
+    """
+    updates = {}
+    for env_name, config_name in (
+        ("PROTON_FEX_MEMORY_ACCESS_TELEMETRY", "EnableMemoryAccessTelemetry"),
+        ("PROTON_FEX_DISABLE_TELEMETRY", "DisableTelemetry"),
+    ):
+        value = env.get(env_name)
+        if value is None:
+            continue
+        if value not in ("0", "1"):
+            raise ValueError(f"{env_name} must be either '0' or '1'.")
+        updates[config_name] = value
+
+    if "PROTON_FEX_TELEMETRY_DIRECTORY" in env:
+        directory = env["PROTON_FEX_TELEMETRY_DIRECTORY"]
+        if not directory or not os.path.isabs(directory):
+            raise ValueError("PROTON_FEX_TELEMETRY_DIRECTORY must be a non-empty absolute path.")
+        updates["TelemetryDirectory"] = directory
+
+    app_config["Config"].update(updates)
+
 
 proton_config = set()
 if "PROTON_ADD_CONFIG" in os.environ:
@@ -1172,10 +1201,12 @@ class CompatData:
     def update_builtin_libs(self, dll_copy_patterns):
         dll_copy_patterns = dll_copy_patterns.split(',')
         prev_tracked_files = set()
-        with open(self.tracked_files_file, "r") as tracked_files:
+        # An existing prefix may have no tracking file until its first update.
+        with open(self.tracked_files_file, "a+") as tracked_files:
+            tracked_files.seek(0)
             for line in tracked_files:
                 prev_tracked_files.add(line.strip())
-        with open(self.tracked_files_file, "a") as tracked_files:
+
             for src_dir, _, files in os.walk(g_proton.default_pfx_dir):
                 rel_dir = src_dir.replace(g_proton.default_pfx_dir, "", 1).lstrip('/')
                 if len(rel_dir) > 0:
@@ -1882,10 +1913,16 @@ def default_compat_config():
                 "212910", #Call of Duty: Black Ops II - Zombies
                 "499100", #Dark Parables: The Exiled Prince Collector's Edition (499100)
                 "1404090", #Trivia Tricks
+                "2230660", #Trivia Tricks Friend Pass
                 "2052410", #WITCH ON THE HOLY NIGHT
                 "789910", #Planet of the Apes: Last Frontier
                 "1183470", #Imperiums: Greek Wars
                 "876340", #VR Slots 3D
+                "373420", #Divinity: Original Sin - Enhanced Edition
+                "435150", #Divinity: Original Sin 2 - Definitive Edition
+                "470220", #UNO
+                "1157390", #King Arthur: Knight's Tale
+                "1281630", #Anno 1404 - History Edition
                 ]:
             ret.add("heapdelayfree")
 
@@ -2127,7 +2164,8 @@ class Session:
         # puts the DualSense on player two; Rune Factory 4 Special scrambles DS4 input.
         # Where Winds Meet loses the DualSense touchpad when the controller is
         # plugged in after the game starts. Punishing: Gray Raven shows Xbox
-        # prompts and applies its Xbox layout to the native Sony buttons.
+        # prompts and applies its Xbox layout to the native Sony buttons. Nobody
+        # Saves the World reads both DirectInput and XInput and doubles the input.
         if appid in [
                 "1599660",  # Sackboy: A Big Adventure (#843)
                 "1580240",  # Rune Factory 4 Special (#843)
@@ -2136,6 +2174,7 @@ class Session:
                 "447040",  # Watch_Dogs 2 (#1011)
                 "3357650",  # PRAGMATA (#1015)
                 "3764200",  # Resident Evil Requiem (#1102)
+                "1432050",  # Nobody Saves the World (#1185)
                 ]:
             self.env.setdefault("PROTON_SONY_AUTO_XINPUT", "0")
 
@@ -2410,6 +2449,23 @@ class Session:
             return default_value # logging enabled, return specified default when not found
         return False # logging disabled, all false
 
+    def launching_dosbox(self):
+        """
+        Return True if the program being launched is DOSBox (dosbox*.exe) and
+        it should be started fullscreen.
+        """
+        if os.environ.get("PROTON_DOSBOX_WINDOWED", "0") not in ("", "0"):
+            return False
+        if len(sys.argv) < 3:
+            return False
+        name = sys.argv[2].replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if not (name.startswith("dosbox") and name.endswith(".exe")):
+            return False
+        for arg in sys.argv[3:] + self.cmdlineappend:
+            if arg.lower() in ("-fullscreen", "--fullscreen"):
+                return False
+        return True
+
     def launching_inno_setup_installer(self):
         """
         Return True if the program being launched is an Inno Setup installer
@@ -2466,7 +2522,45 @@ class Session:
             except (KeyError, ValueError):
                 pass
 
+        apply_fex_telemetry_options(app_config, self.env)
+
         return app_config
+
+    def get_x11_window_manager(self):
+        """Returns the name of the window manager on the X server, None without one"""
+        try:
+            x11 = CDLL("libX11.so.6")
+        except OSError:
+            return None
+        x11.XOpenDisplay.restype = c_void_p
+        display = c_void_p(x11.XOpenDisplay(None))
+        if not display:
+            return None
+        # Xlib ends the process on an error otherwise.
+        ignore_errors = CFUNCTYPE(c_int, c_void_p, c_void_p)(lambda display, event: 0)
+        x11.XSetErrorHandler(ignore_errors)
+        x11.XDefaultRootWindow.restype = c_ulong
+        x11.XInternAtom.restype = c_ulong
+
+        def get_property(window, name, bits):
+            kind, count, remaining = c_ulong(), c_ulong(), c_ulong()
+            width, data, value = c_int(), c_void_p(), None
+            atom = c_ulong(x11.XInternAtom(display, name, 0))
+            x11.XGetWindowProperty(display, c_ulong(window), atom, c_long(0), c_long(64), 0, c_ulong(0),
+                                   byref(kind), byref(width), byref(count), byref(remaining), byref(data))
+            if data:
+                if count.value and width.value == bits:
+                    if bits == 32:
+                        value = cast(data, POINTER(c_ulong))[0]
+                    else:
+                        value = cast(data, c_char_p).value.decode(errors="replace")
+                x11.XFree(data)
+            return value
+
+        window = get_property(x11.XDefaultRootWindow(display), b"_NET_SUPPORTING_WM_CHECK", 32)
+        name = get_property(window, b"_NET_WM_NAME", 8) if window else None
+        x11.XCloseDisplay(display)
+        return name
 
     def get_primary_monitor(self):
         try:
@@ -2483,14 +2577,33 @@ class Session:
             print(f"Error: failed to run xrandr: {e}", file=sys.stderr)
             return None
 
+        output = primary = None
+        modes = {}
         for line in result.stdout.splitlines():
             # Example:
             # HDMI-A-1 connected primary 3840x2160+3840+0 ...
-            match = re.match(r"^(\S+)\s+connected\s+primary\b", line)
+            #    3840x2160     59.98*+
+            match = re.match(r"^(\S+)\s+connected\b(\s+primary\b)?", line)
             if match:
-                return match.group(1)
+                output = match.group(1)
+                if match.group(2):
+                    primary = output
+                continue
+            match = re.match(r"^\s+(\d+)x(\d+)\s.*?([\d.]+)\*", line)
+            if match:
+                modes[output] = (round(float(match.group(3))), int(match.group(1)) * int(match.group(2)))
 
-        return None
+        # xwayland-satellite, which runs the X11 programs on Niri, has no primary monitor to tell. It marks the
+        # monitor where an X11 window last had the focus, usually where Steam was when the game started. A game
+        # that a window rule opens on a faster monitor would be limited to the refresh rate of the slower one.
+        rate, pixels = modes.get(primary, (0, 0))
+        faster = [name for name in modes if modes[name][0] > rate and modes[name][1] >= pixels]
+        if primary and faster and self.get_x11_window_manager() == "xwayland-satellite":
+            best = max(faster, key=modes.get)
+            log("Using " + best + " as the primary monitor, " + primary + " is slower and only has the X11 focus.")
+            return best
+
+        return primary
 
     def init_session(self, update_prefix_files):
         self.env["WINEPREFIX"] = g_compatdata.prefix_dir
@@ -2526,6 +2639,10 @@ class Session:
         self.env.setdefault("DXVK_LOG_LEVEL", "none")
         self.env.setdefault("VKD3D_DEBUG", "none")
         self.env.setdefault("VKD3D_SHADER_DEBUG", "none")
+        # DXVK and vkd3d-proton ask for the OpenXR runtime in every game. The native
+        # OpenXR loader prints errors when there is none, which is the normal case.
+        if not nonzero(self.env.get("PROTON_USE_EXTERNAL_VR", "")):
+            self.env.setdefault("XR_LOADER_DEBUG", "none")
 
         # Enable wine-nvml by default on Nvidia (experimental)
         if utilities.is_driver_loaded({'nvidia'}):
@@ -3261,7 +3378,14 @@ class Session:
             else:
                 argv = [g_proton.wine_bin, "c:\\windows\\system32\\steam.exe"]
 
-        rc = self.run_proc(adverb + argv + sys.argv[2:] + self.cmdlineappend)
+        cmdlineappend = list(self.cmdlineappend)
+        if self.launching_dosbox():
+            # DOSBox games start in a small window unless their dosbox.conf says otherwise
+            # (Warcraft: Orcs & Humans); -fullscreen uses the conf's fullresolution setting.
+            log("Launching DOSBox, adding -fullscreen (PROTON_DOSBOX_WINDOWED=1 keeps the window).")
+            cmdlineappend.append("-fullscreen")
+
+        rc = self.run_proc(adverb + argv + sys.argv[2:] + cmdlineappend)
 
         if remote_debug_proc:
             remote_debug_proc.kill()
