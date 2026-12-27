@@ -214,7 +214,7 @@ def main():
         print(f"  Directions: {sorted(directions)}")
         print(f"  Output files: {[path.name for path in telemetry_files]}")
         print(f"  Export summaries: {summaries}")
-        print("  Proven path: Proton env -> generated FEX_APP_CONFIG -> Wine WoW64 FEXCore -> JSONL shutdown export")
+        print("  Proven path: Proton env -> generated FEX_APP_CONFIG -> Wine ARM64EC FEXCore -> JSONL shutdown export")
 
 
 if __name__ == "__main__":
