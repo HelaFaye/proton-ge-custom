@@ -110,8 +110,14 @@ jobs:
 
       - name: Make ${{ inputs.name }}
         working-directory: ./build
+        env:
+          TARGET_ARCH: ${{ inputs.target_arch }}
         run: |
-          if make -j"$(nproc)" redist; then
+          build_args=()
+          if [ "$TARGET_ARCH" = "arm64" ]; then
+            build_args+=(ARM64_MAKE_DIAGNOSTICS=1)
+          fi
+          if make -j"$(nproc)" "${build_args[@]}" redist; then
             echo "GE-Proton package build completed."
           else
             echo "GE-Proton package build failed; collecting relevant Meson diagnostics." >&2
