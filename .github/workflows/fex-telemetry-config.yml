@@ -12,6 +12,7 @@ on:
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
       - "tests/test_fex_git_metadata.py"
+      - "tests/test_fex_telemetry_runtime.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
       - ".github/workflows/fex-telemetry-config.yml"
@@ -28,6 +29,7 @@ on:
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
       - "tests/test_fex_git_metadata.py"
+      - "tests/test_fex_telemetry_runtime.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
       - ".github/workflows/fex-telemetry-config.yml"
@@ -48,6 +50,7 @@ jobs:
         run: |
           python3 tests/test_fex_telemetry_options.py
           python3 tests/test_fex_git_metadata.py
+          python3 -m py_compile tests/test_fex_telemetry_runtime.py
 
   package-arm64:
     name: Package GE-Proton ARM64
@@ -57,3 +60,4 @@ jobs:
     with:
       name: GE-Proton11-20-pr-${{ github.event.pull_request.number }}-arm64
       target_arch: arm64
+      run_telemetry_smoke: true
