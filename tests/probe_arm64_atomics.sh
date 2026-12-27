@@ -33,17 +33,21 @@ probe_compiler() {
     readlink -f "$resolved" || true
     "$compiler" --version 2>&1 | head -n 2
 
-    for test_source in stdatomic gcc-atomics; do
-        source="$tmpdir/$test_source.c"
-        output="$tmpdir/$compiler-$test_source.o"
-        error="$tmpdir/$compiler-$test_source.err"
-        if "$compiler" -std=gnu17 -march=armv8.2-a -mtune=cortex-x3 -c "$source" -o "$output" 2>"$error"; then
-            printf '%s: PASS\n' "$test_source"
-        else
-            status=$?
-            printf '%s: FAIL (exit %s)\n' "$test_source" "$status"
-            sed -n '1,100p' "$error"
-        fi
+    for language_standard in c99 c11 gnu17; do
+        for test_source in stdatomic gcc-atomics; do
+            source="$tmpdir/$test_source.c"
+            output="$tmpdir/$compiler-$language_standard-$test_source.o"
+            error="$tmpdir/$compiler-$language_standard-$test_source.err"
+            if "$compiler" "-std=$language_standard" -march=armv8.2-a -mtune=cortex-x3 \
+                -O2 -fwrapv -fno-strict-aliasing -ffunction-sections -fdata-sections \
+                -fno-omit-frame-pointer -c "$source" -o "$output" 2>"$error"; then
+                printf '%s (%s): PASS\n' "$test_source" "$language_standard"
+            else
+                status=$?
+                printf '%s (%s): FAIL (exit %s)\n' "$test_source" "$language_standard" "$status"
+                sed -n '1,100p' "$error"
+            fi
+        done
     done
 }
 
