@@ -6,7 +6,12 @@
 tmpdir="$(mktemp -d)"
 trap 'rm -rf "$tmpdir"' EXIT
 
-cat > "$tmpdir/stdatomic.c" <<'EOF'
+cat > "$tmpdir/stdatomic-header.c" <<'EOF'
+#include <stdatomic.h>
+int main(void) { return 0; }
+EOF
+
+cat > "$tmpdir/stdatomic-api.c" <<'EOF'
 #include <stdatomic.h>
 int main(void) {
     _Atomic unsigned value = 0;
@@ -34,7 +39,7 @@ probe_compiler() {
     "$compiler" --version 2>&1 | head -n 2
 
     for language_standard in c99 c11 gnu17; do
-        for test_source in stdatomic gcc-atomics; do
+        for test_source in stdatomic-header stdatomic-api gcc-atomics; do
             source="$tmpdir/$test_source.c"
             output="$tmpdir/$compiler-$language_standard-$test_source.o"
             error="$tmpdir/$compiler-$language_standard-$test_source.err"
