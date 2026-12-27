@@ -72,8 +72,10 @@ jobs:
           fetch-tags: true
           submodules: false
 
-      - name: Test Proton-to-FEX telemetry configuration
-        run: python3 tests/test_fex_telemetry_options.py
+      - name: Test Proton-to-FEX integration helpers
+        run: |
+          python3 tests/test_fex_telemetry_options.py
+          python3 tests/test_fex_git_metadata.py
 
       - name: Patch
         run: |
