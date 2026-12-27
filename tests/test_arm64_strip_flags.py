@@ -2,6 +2,8 @@
 """Guard against passing linker-only strip flags to compiler feature probes."""
 
 from pathlib import Path
+import subprocess
+import tempfile
 import unittest
 
 
@@ -18,6 +20,35 @@ class Arm64StripFlagTests(unittest.TestCase):
         self.assertIn("+CFLAGS += -ffunction-sections", patch)
         self.assertNotIn("+CFLAGS += -s", patch)
         self.assertNotIn("-s -ffunction-sections", patch)
+
+    def test_early_strip_patch_applies_to_the_candidate_makefile(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / ".github/patches").mkdir(parents=True)
+            (root / "Makefile.in").write_text(
+                (ROOT / "Makefile.in").read_text(encoding="utf-8"),
+                encoding="utf-8",
+            )
+            patch = root / ".github/patches/0001-build-strip-binaries-early.patch"
+            patch.write_text(
+                (ROOT / ".github/patches/0001-build-strip-binaries-early.patch").read_text(
+                    encoding="utf-8"
+                ),
+                encoding="utf-8",
+            )
+            result = subprocess.run(
+                ["patch", "-Np1", "-i", str(patch.relative_to(root))],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+            patched = (root / "Makefile.in").read_text(encoding="utf-8")
+            self.assertIn("LDFLAGS += -Wl,-s", patched)
+            self.assertIn("CFLAGS += -ffunction-sections -fdata-sections", patched)
+            self.assertNotIn("CFLAGS += -ggdb -ffunction-sections", patched)
+            self.assertNotIn("CFLAGS += -s", patched)
 
     def test_meson_rules_keep_compile_and_link_arguments_separate(self):
         rules = (ROOT / "make/rules-meson.mk").read_text(encoding="utf-8")
