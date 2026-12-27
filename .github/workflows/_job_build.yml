@@ -10,6 +10,10 @@ on:
         required: false
         type: string
         default: x86_64
+      run_telemetry_smoke:
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   proton:
@@ -107,6 +111,20 @@ jobs:
           archive="./build/${BUILD_NAME}.tar.gz"
           test -s "$archive"
           tar -tzf "$archive" | grep -Fx "${BUILD_NAME}/files/share/fex-emu/Config.json"
+
+      - name: Run Proton-to-FEX telemetry guest smoke
+        if: ${{ inputs.target_arch == 'arm64' && inputs.run_telemetry_smoke }}
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+        run: |
+          sdk_image="$(make --silent --file Makefile.in SRCDIR="$GITHUB_WORKSPACE" TARGET_ARCH=arm64 get-steamrt-image)"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -w "$GITHUB_WORKSPACE" \
+            "$sdk_image" \
+            python3 tests/test_fex_telemetry_runtime.py \
+              --dist "$GITHUB_WORKSPACE/build/$BUILD_NAME/files" \
+              --work "$GITHUB_WORKSPACE/build/fex-telemetry-smoke"
 
       - name: Save cache
         id: ccache-save
