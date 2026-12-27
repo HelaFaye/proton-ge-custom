@@ -22,7 +22,9 @@ The JSONL includes guest addresses and instruction locations; keep it local and 
 
 ## Build validation
 
-The reusable `.github/workflows/_job_build.yml` accepts `target_arch: arm64`, selects the native `ubuntu-24.04-arm` runner and invokes `configure.sh --target-arch=arm64`. The build system selects its Steam Runtime 4 ARM64 LLVM SDK image. The FEX telemetry PR workflow now runs the complete ARM64 Proton package build after the fast mapping tests pass. The manual Development workflow also exposes `x86_64` and `arm64` choices. The package check verifies that the generated archive contains `files/share/fex-emu/Config.json`.
+The reusable `.github/workflows/_job_build.yml` accepts `target_arch: arm64`, selects the native `ubuntu-24.04-arm` runner and invokes `configure.sh --target-arch=arm64`. The build system selects its Steam Runtime 4 ARM64 LLVM SDK image. The FEX telemetry PR workflow runs the complete ARM64 Proton package build after fast regression tests pass. The manual Development workflow also exposes `x86_64` and `arm64` choices. The package check verifies that the generated archive contains `files/share/fex-emu/Config.json`.
+
+The first two ARM64 package attempts reached the FEX source-preparation rule and exposed a checkout assumption: `git describe --abbrev=7` fails when the FEX submodule checkout has no reachable tags. The rule now uses `git describe --tags --abbrev=7 --always`, preserving a tag-based description when available and falling back to the exact commit ID otherwise. `tests/test_fex_git_metadata.py` reproduces a tagless repository and checks the same command. The retry must still complete the full package before ARM64 packaging is considered validated.
 
 A successful ARM64 package build proves compilation and packaging for the target architecture; it does not prove that the experimental events are emitted in a real guest workload, that event coverage is complete, or that performance overhead is acceptable.
 
