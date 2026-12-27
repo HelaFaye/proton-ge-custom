@@ -1,6 +1,6 @@
 # FEX telemetry controls in GE-Proton
 
-**Status:** integration candidate on GE-Proton 11-20. The source/build path is configured to use `HelaFaye/FEX`; ARM64 package CI is being added, while telemetry-on runtime behavior and performance still require separate validation.
+**Status:** integration candidate on GE-Proton 11-20. Proton is pinned to the fork-local FEX lifecycle integration candidate in [HelaFaye/FEX PR #3](https://github.com/HelaFaye/FEX/pull/3). Native ARM64 package CI is running against this exact pin. Telemetry-on runtime output and performance still require separate validation.
 
 ## Runtime controls
 
@@ -24,10 +24,12 @@ The JSONL includes guest addresses and instruction locations; keep it local and 
 
 The reusable `.github/workflows/_job_build.yml` accepts `target_arch: arm64`, selects the native `ubuntu-24.04-arm` runner and invokes `configure.sh --target-arch=arm64`. The build system selects its Steam Runtime 4 ARM64 LLVM SDK image. The FEX telemetry PR workflow runs the complete ARM64 Proton package build after fast regression tests pass. The manual Development workflow also exposes `x86_64` and `arm64` choices. The package check verifies that the generated archive contains `files/share/fex-emu/Config.json`.
 
-The first two ARM64 package attempts reached the FEX source-preparation rule and exposed a checkout assumption: `git describe --abbrev=7` fails when the FEX submodule checkout has no reachable tags. The rule now uses `git describe --tags --abbrev=7 --always`, preserving a tag-based description when available and falling back to the exact commit ID otherwise. `tests/test_fex_git_metadata.py` reproduces a tagless repository and checks the same command. The retry must still complete the full package before ARM64 packaging is considered validated.
+The first package attempts exposed two separate FEX source-version stamping rules: the main FEX source and its UnixLib both used `git describe --abbrev=7`, which fails when a submodule checkout has no reachable tags. Both rules now use `git describe --tags --abbrev=7 --always`, retaining a tag-based description where available and falling back to the exact commit ID otherwise. `tests/test_fex_git_metadata.py` checks that both rules use the safe form and reproduces the tagless-repository fallback.
+
+The Wine lifecycle wiring is maintained separately in [HelaFaye/FEX PR #3](https://github.com/HelaFaye/FEX/pull/3), pinned by this candidate to commit `df10e3f5ca175c9c6001dcfc11bf1ccf8fe46cc0`. It calls the telemetry initializer in the Windows ARM64EC and WoW64 FEXCore process-init paths after per-process config loading. It closes the session from the second Wine process-termination callback, after the first callback has suspended the other guest threads and before process detach. The dependent Proton ARM64 package job is the compile gate for these Windows-side FEX changes.
 
 A successful ARM64 package build proves compilation and packaging for the target architecture; it does not prove that the experimental events are emitted in a real guest workload, that event coverage is complete, or that performance overhead is acceptable.
 
 ## Runtime validation boundaries
 
-The FEX fork's hosted ARM64 build produces the ARMv8.0 artifact consumed by this Proton build. The new mapping tests verify how Proton translates environment variables into FEX JSON config. They do not prove a telemetry-on game workload, semantic equivalence, measurement overhead, or Orange Pi/MI50 runtime behavior. Those require separate ARM64 guest and target-device validation.
+The FEX fork's hosted ARM64 build produces the ARMv8.0 artifact consumed by VexRock; the Proton package consumes the Windows ARM64EC/WoW64 FEX components. The mapping tests verify how Proton translates environment variables into FEX JSON config, and the package build checks the compiled distribution. Neither proves a telemetry-on Windows guest workload, event-file contents, semantic equivalence, measurement overhead, or Orange Pi/MI50 runtime behavior. Those require separate guest and target-device validation.
