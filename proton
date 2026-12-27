@@ -102,6 +102,33 @@ STANDARD_PREFIX_DIRECTORIES = (
     "drive_c/users/steamuser/Videos",
 )
 
+def apply_fex_telemetry_options(app_config, env):
+    """Map explicit Proton telemetry controls to a generated FEX app config.
+
+    FEX memory-access telemetry is opt-in. DisableTelemetry is a separate,
+    global FEX kill switch and takes precedence inside FEX at runtime.
+    """
+    updates = {}
+    for env_name, config_name in (
+        ("PROTON_FEX_MEMORY_ACCESS_TELEMETRY", "EnableMemoryAccessTelemetry"),
+        ("PROTON_FEX_DISABLE_TELEMETRY", "DisableTelemetry"),
+    ):
+        value = env.get(env_name)
+        if value is None:
+            continue
+        if value not in ("0", "1"):
+            raise ValueError(f"{env_name} must be either '0' or '1'.")
+        updates[config_name] = value
+
+    if "PROTON_FEX_TELEMETRY_DIRECTORY" in env:
+        directory = env["PROTON_FEX_TELEMETRY_DIRECTORY"]
+        if not directory or not os.path.isabs(directory):
+            raise ValueError("PROTON_FEX_TELEMETRY_DIRECTORY must be a non-empty absolute path.")
+        updates["TelemetryDirectory"] = directory
+
+    app_config["Config"].update(updates)
+
+
 proton_config = set()
 if "PROTON_ADD_CONFIG" in os.environ:
     try:
@@ -2494,6 +2521,8 @@ class Session:
                 app_config["AppOverrides"] = fex_application_profiles[os.environ["SteamGameId"]]
             except (KeyError, ValueError):
                 pass
+
+        apply_fex_telemetry_options(app_config, self.env)
 
         return app_config
 

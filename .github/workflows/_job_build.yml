@@ -52,6 +52,9 @@ jobs:
           fetch-tags: true
           submodules: false
 
+      - name: Test Proton-to-FEX telemetry configuration
+        run: python3 tests/test_fex_telemetry_options.py
+
       - name: Patch
         run: |
           git submodule update --init --filter=tree:0 --recursive

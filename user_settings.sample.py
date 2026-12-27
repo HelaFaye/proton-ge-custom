@@ -9,6 +9,13 @@ user_settings = {
     #enable logging
     "PROTON_LOG": "1",
 
+    # FEX ARM64 guest memory-access telemetry is opt-in and can add substantial overhead.
+    # "PROTON_FEX_MEMORY_ACCESS_TELEMETRY": "1",
+    # Disable all FEX telemetry, including memory-access events (takes precedence).
+    # "PROTON_FEX_DISABLE_TELEMETRY": "1",
+    # Optional absolute host directory for FEX telemetry files.
+    # "PROTON_FEX_TELEMETRY_DIRECTORY": "/absolute/path/to/fex-telemetry",
+
     #custom Wine debug logging
     #"WINEDEBUG": "+timestamp,+pid,+tid,+seh,+unwind,+threadname,+debugstr,+loaddll,+mscoree",
 

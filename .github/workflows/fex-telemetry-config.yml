@@ -1,0 +1,32 @@
+name: FEX telemetry configuration
+
+on:
+  pull_request:
+    paths:
+      - "proton"
+      - "user_settings.sample.py"
+      - "tests/test_fex_telemetry_options.py"
+      - "docs/FEX-TELEMETRY.md"
+      - ".github/workflows/fex-telemetry-config.yml"
+  push:
+    branches: [master]
+    paths:
+      - "proton"
+      - "user_settings.sample.py"
+      - "tests/test_fex_telemetry_options.py"
+      - "docs/FEX-TELEMETRY.md"
+      - ".github/workflows/fex-telemetry-config.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test Proton-to-FEX telemetry configuration
+        run: python3 tests/test_fex_telemetry_options.py

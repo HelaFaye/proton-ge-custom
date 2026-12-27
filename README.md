@@ -41,6 +41,7 @@
 - [Enabling](#enabling)
 - [Options](#options)
 - [Known Issues](#known-issues)
+	- [FEX guest memory-access telemetry](#fex-guest-memory-access-telemetry)
 	- [Hearthstone stuck at the opening box](#hearthstone-stuck-at-the-opening-box)
 - [Credits](#credits)
 	- [TKG (Etienne Juvigny)](#tkg-etienne-juvigny)
@@ -71,6 +72,7 @@ Things it contains that Valve's Proton currently does not:
 - Various upstream Wine patches backported
 - Various wine-staging patches applied as they become needed
 - NTSync enablement if the kernel supports it.
+- On ARM64, integrates the fork-local [HelaFaye/FEX](https://github.com/HelaFaye/FEX) runtime and exposes opt-in guest memory-access telemetry.
 
 ## Notes
 
@@ -635,6 +637,9 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 | Compat config string  | Environment Variable           | Description  |
 | :-------------------- | :----------------------------- | :----------- |
 |                       | <tt>PROTON_LOG</tt>            | Convenience method for dumping a useful debug log to `$HOME/steam-$APPID.log`. For more thorough logging, use `user_settings.py`. |
+|                       | <tt>PROTON_FEX_MEMORY_ACCESS_TELEMETRY</tt> | Set to `1` to enable FEX's experimental scalar guest memory-access telemetry on ARM64; it is off by default. Set to `0` to explicitly disable event collection. This is structured telemetry, not a Wine debug log. |
+|                       | <tt>PROTON_FEX_DISABLE_TELEMETRY</tt> | Set to `1` to disable all FEX telemetry, including memory-access events. This global kill switch takes precedence over `PROTON_FEX_MEMORY_ACCESS_TELEMETRY`. |
+|                       | <tt>PROTON_FEX_TELEMETRY_DIRECTORY</tt> | Optional absolute host path for FEX telemetry output. FEX creates the directory if needed. Applies to Proton-generated FEX app config. |
 |                       | <tt>PROTON_DUMP_DEBUG_COMMANDS</tt> | When running a game, Proton will write some useful debug scripts for that game into `$PROTON_DEBUG_DIR/proton_$USER/`. |
 |                       | <tt>PROTON_DEBUG_DIR</tt>      | Root directory for the Proton debug scripts, `/tmp` by default. |
 | <tt>wined3d</tt>      | <tt>PROTON_USE_WINED3D</tt>    | Use OpenGL-based wined3d instead of Vulkan-based DXVK for d3d11 and d3d10. This used to be called `PROTON_USE_WINED3D11`, which is now an alias for this same option. |
@@ -708,6 +713,21 @@ Without HIDRAW access, Wine retains its normal SDL fallback, which does not prov
 |                      | `PROTON_NO_MIDI_SYNTH`         | Disables the built-in MIDI synth, used for MIDI music when the host has no MIDI device or synth of its own. |
 |                      | `PROTON_MIDI_SOUNDFONT`        | Absolute path to an uncompressed `.sf2` sound font for the built-in MIDI synth. Defaults to the bundled GeneralUser GS. `.sf3` files aren't supported. |
 | `lowlatencylayer`    | `LOW_LATENCY_LAYER`            | Enables [low_latency_layer](https://github.com/Korthos-Software/low_latency_layer). |
+
+### FEX guest memory-access telemetry
+
+On ARM64, Proton can pass per-game telemetry controls to the bundled FEX runtime. These controls only affect the FEX app configuration that Proton generates; they do not change Wine, DXVK or VKD3D-Proton logging.
+
+- `PROTON_FEX_MEMORY_ACCESS_TELEMETRY=1` enables FEX's experimental scalar guest memory-access event collector. It is off by default and can add substantial runtime overhead.
+- `PROTON_FEX_MEMORY_ACCESS_TELEMETRY=0` explicitly leaves that collector disabled.
+- `PROTON_FEX_DISABLE_TELEMETRY=1` disables all FEX telemetry, including the memory-access collector. This global FEX kill switch takes precedence if both variables are set.
+- `PROTON_FEX_TELEMETRY_DIRECTORY=/absolute/path` redirects FEX telemetry output. The directory is created by FEX when possible.
+
+FEX's ARM64 JIT currently records completed 1-, 2-, 4- and 8-byte scalar GPR guest reads and writes, with guest address and guest RIP when provenance is available. It writes a separate `<application>.memory-access.jsonl` file using schema `fex-memory-access-jsonl-v1`; the file includes guest addresses and instruction locations and should be treated as potentially sensitive local diagnostic data. This is not a measurement of physical DRAM, PCIe or storage traffic. Vector, gather, atomic and other unimplemented access classes are not covered.
+
+Without `PROTON_FEX_TELEMETRY_DIRECTORY`, the FEX fork uses its normal telemetry location. For Proton's Steam-enabled FEX build this is under `$STEAM_COMPAT_DATA_PATH/fex-emu/Telemetry/`; FEX's other data and cache paths are separate. A supplied `FEX_APP_CONFIG` is respected unchanged and bypasses Proton's generated configuration, so these `PROTON_FEX_*` options are not merged into a user-supplied file.
+
+These controls are separate from `PROTON_LOG`, `WINEDEBUG`, `DXVK_LOG_LEVEL` and `VKD3D_DEBUG`. Those settings control diagnostic logging, not structured FEX memory-access events.
 
 ## Known Issues
 
