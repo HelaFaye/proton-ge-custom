@@ -8,6 +8,18 @@ import unittest
 
 
 class FexGitMetadataTests(unittest.TestCase):
+    def test_both_fex_source_rules_use_tagless_safe_describe(self):
+        makefile = Path(__file__).resolve().parents[1] / "Makefile.in"
+        source = makefile.read_text(encoding="utf-8")
+        commands = [
+            line.strip()
+            for line in source.splitlines()
+            if "git -C $(SRCDIR)/FEX describe" in line
+        ]
+        self.assertEqual(len(commands), 2)
+        for command in commands:
+            self.assertIn("describe --tags --abbrev=7 --always", command)
+
     def test_git_describe_falls_back_to_commit_id_without_tags(self):
         with tempfile.TemporaryDirectory() as directory:
             repository = Path(directory)
