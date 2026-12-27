@@ -154,16 +154,6 @@ DAV1D_MESON_ARGS = \
 	-Denable_tools=false \
 	-Denable_tests=false
 
-ifeq ($(TARGET_ARCH),arm64)
-ifeq ($(ARM64_MAKE_DIAGNOSTICS),1)
-$(info ARM64 make diagnostics: CONTAINER='$(CONTAINER)' MAKEFLAGS='$(MAKEFLAGS)' MAKEOVERRIDES='$(MAKEOVERRIDES)')
-$(info ARM64 make diagnostics: CFLAGS origin=$(origin CFLAGS) value='$(CFLAGS)')
-$(info ARM64 make diagnostics: aarch64_CFLAGS origin=$(origin aarch64_CFLAGS) value='$(aarch64_CFLAGS)')
-$(info ARM64 make diagnostics: DAV1D_CFLAGS origin=$(origin DAV1D_CFLAGS) value='$(DAV1D_CFLAGS)')
-$(info ARM64 make diagnostics: INSTALL_PROGRAM_FLAGS origin=$(origin INSTALL_PROGRAM_FLAGS) value='$(INSTALL_PROGRAM_FLAGS)' MESON_STRIP_ARG='$(MESON_STRIP_ARG)')
-endif
-endif
-
 $(eval $(call rules-source,dav1d,$(SRCDIR)/dav1d))
 $(eval $(call rules-meson,dav1d,i386,unix))
 $(eval $(call rules-meson,dav1d,x86_64,unix))
