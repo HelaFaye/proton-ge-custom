@@ -6,14 +6,34 @@ on:
       name:
         required: true
         type: string
+      target_arch:
+        required: false
+        type: string
+        default: x86_64
 
 jobs:
   proton:
-    name: Build ${{ inputs.name }}
-    # ubuntu-26.04's Docker 29.4.2 breaks 32-bit socket calls in the SDK container, and wineboot with them:
-    # https://github.com/actions/runner-images/issues/14790
-    runs-on: ubuntu-24.04
+    name: Build ${{ inputs.name }} (${{ inputs.target_arch }})
+    # Pin to Ubuntu 24.04: Docker 29.4.2 on ubuntu-26.04 breaks 32-bit socket
+    # calls in the SDK container, and wineboot with them.
+    runs-on: ${{ inputs.target_arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
     steps:
+      - name: Validate native build runner
+        env:
+          TARGET_ARCH: ${{ inputs.target_arch }}
+        run: |
+          host_arch="$(uname -m)"
+          if [ "$TARGET_ARCH" = "arm64" ]; then
+            test "$host_arch" = "aarch64"
+          elif [ "$TARGET_ARCH" = "x86_64" ]; then
+            test "$host_arch" = "x86_64"
+          else
+            echo "Unsupported TARGET_ARCH: $TARGET_ARCH" >&2
+            false
+          fi
+          docker --version
+          df -h /
+
       - name: Cleanup disk space
         uses: endersonmenezes/free-disk-space@v3
         with:
@@ -41,9 +61,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ~/.ccache
-          key: ccache-proton-${{ github.run_id }}
+          key: ccache-proton-${{ inputs.target_arch }}-${{ github.run_id }}
           restore-keys: |
-            ccache-proton
+            ccache-proton-${{ inputs.target_arch }}
 
       - name: Checkout
         uses: actions/checkout@v6
@@ -66,13 +86,25 @@ jobs:
 
       - name: Configure
         working-directory: ./build
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+          TARGET_ARCH: ${{ inputs.target_arch }}
         run: |
-          ../configure.sh --build-name=${{ inputs.name }} --container-engine=docker
+          ../configure.sh --build-name="$BUILD_NAME" --target-arch="$TARGET_ARCH" --container-engine=docker
 
       - name: Make ${{ inputs.name }}
         working-directory: ./build
         run: |
-          make -j$(nproc) redist
+          make -j"$(nproc)" redist
+
+      - name: Verify packaged FEX configuration
+        if: ${{ inputs.target_arch == 'arm64' }}
+        env:
+          BUILD_NAME: ${{ inputs.name }}
+        run: |
+          archive="./build/${BUILD_NAME}.tar.gz"
+          test -s "$archive"
+          tar -tzf "$archive" | grep -Fx "${BUILD_NAME}/files/share/fex-emu/Config.json"
 
       - name: Save cache
         id: ccache-save
@@ -93,4 +125,3 @@ jobs:
         with:
           name: ${{ inputs.name }}.sha512sum
           path: ./build/${{ inputs.name }}.sha512sum
-
