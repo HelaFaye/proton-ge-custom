@@ -33,7 +33,7 @@ class Arm64StripFlagTests(unittest.TestCase):
         self.assertIn('for language_standard in c99 c11 gnu17', probe)
         self.assertIn("-Werror=unused-command-line-argument", probe)
         self.assertIn('probe_compiler aarch64-linux-gnu-gcc yes', probe)
-        self.assertIn('if [ "$language_standard" = "c99" ]', probe)
+        self.assertIn('[ "$language_standard" = "c99" ]', probe)
 
 
 if __name__ == "__main__":
