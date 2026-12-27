@@ -83,7 +83,7 @@ jobs:
 
       - name: Patch
         run: |
-          git submodule update --init --filter=tree:0 --recursive
+          git submodule update --init --filter=tree:0 --recursive --jobs="$(nproc)"
           # apply proton-ge-custom patches
           ./patches/protonprep-valve-staging.sh || true
           # strip binaries at compile time to save space in the runner
