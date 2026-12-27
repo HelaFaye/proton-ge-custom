@@ -98,10 +98,31 @@ jobs:
         run: |
           ../configure.sh --build-name="$BUILD_NAME" --target-arch="$TARGET_ARCH" --container-engine=docker
 
+      - name: Probe ARM64 SDK atomic compiler support
+        if: ${{ inputs.target_arch == 'arm64' }}
+        run: |
+          sdk_image="$(make --silent --file Makefile.in SRCDIR="$GITHUB_WORKSPACE" TARGET_ARCH=arm64 get-steamrt-image)"
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:$GITHUB_WORKSPACE" \
+            -w "$GITHUB_WORKSPACE" \
+            "$sdk_image" \
+            bash tests/probe_arm64_atomics.sh
+
       - name: Make ${{ inputs.name }}
         working-directory: ./build
         run: |
-          make -j"$(nproc)" redist
+          if make -j"$(nproc)" redist; then
+            echo "GE-Proton package build completed."
+          else
+            echo "GE-Proton package build failed; collecting relevant Meson diagnostics." >&2
+            for meson_log in obj-*/meson-logs/meson-log.txt; do
+              if [ -f "$meson_log" ] && grep -Eq 'stdatomic.h|GCC-style atomics|ERROR:' "$meson_log"; then
+                echo "===== $meson_log =====" >&2
+                tail -n 220 "$meson_log" >&2
+              fi
+            done
+            false
+          fi
 
       - name: Verify packaged FEX configuration
         if: ${{ inputs.target_arch == 'arm64' }}
