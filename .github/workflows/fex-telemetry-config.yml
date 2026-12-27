@@ -12,6 +12,8 @@ on:
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
       - "tests/test_fex_git_metadata.py"
+      - "tests/test_arm64_strip_flags.py"
+      - ".github/patches/0001-build-strip-binaries-early.patch"
       - "tests/test_fex_telemetry_runtime.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
@@ -29,6 +31,8 @@ on:
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
       - "tests/test_fex_git_metadata.py"
+      - "tests/test_arm64_strip_flags.py"
+      - ".github/patches/0001-build-strip-binaries-early.patch"
       - "tests/test_fex_telemetry_runtime.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
@@ -50,6 +54,7 @@ jobs:
         run: |
           python3 tests/test_fex_telemetry_options.py
           python3 tests/test_fex_git_metadata.py
+          python3 tests/test_arm64_strip_flags.py
           python3 -m py_compile tests/test_fex_telemetry_runtime.py
 
   package-arm64:
