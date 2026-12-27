@@ -2,6 +2,7 @@
 """Regression tests for GE-Proton's FEX telemetry config mapping."""
 
 import ast
+import os
 from pathlib import Path
 import unittest
 
@@ -17,7 +18,7 @@ def load_mapping_helper():
     if len(helpers) != 1:
         raise AssertionError("expected exactly one apply_fex_telemetry_options helper")
     module = ast.Module(body=helpers, type_ignores=[])
-    namespace = {}
+    namespace = {"os": os}
     exec(compile(module, str(PROTON), "exec"), namespace)
     return namespace["apply_fex_telemetry_options"]
 
