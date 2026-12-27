@@ -28,7 +28,9 @@ The first package attempts exposed two separate FEX source-version stamping rule
 
 The Wine lifecycle wiring is maintained separately in [HelaFaye/FEX PR #3](https://github.com/HelaFaye/FEX/pull/3), pinned by this candidate to commit `df10e3f5ca175c9c6001dcfc11bf1ccf8fe46cc0`. It calls the telemetry initializer in the Windows ARM64EC and WoW64 FEXCore process-init paths after per-process config loading. It closes the session from the second Wine process-termination callback, after the first callback has suspended the other guest threads and before process detach. The dependent Proton ARM64 package job is the compile gate for these Windows-side FEX changes.
 
-A successful ARM64 package build proves compilation and packaging for the target architecture; it does not prove that the experimental events are emitted in a real guest workload, that event coverage is complete, or that performance overhead is acceptable.
+The ARM64 PR package workflow now also invokes `tests/test_fex_telemetry_runtime.py` inside the same Steam Runtime 4 ARM64 SDK image after packaging. It builds a small x86-64 Windows PE fixture with volatile 1-, 2-, 4- and 8-byte reads/writes, runs it through Proton's `runinprefix` path once with memory telemetry disabled and once enabled, checks the generated `proton-fex-config.json`, compares the guest exit codes, and validates the emitted JSONL metadata, access records, widths, directions and write-error count. This is a real hosted ARM64 Wine WoW64/FEX runtime smoke, not a synthetic event fixture. It does not exercise the ARM64EC guest process path or a commercial game workload; those remain separate validation gates.
+
+A successful ARM64 package build alone proves compilation and packaging for the target architecture, not event collection. The new runtime smoke is intended to prove that the Proton-to-FEX path emits events for this controlled x86-64 guest workload. Neither test proves complete event coverage or acceptable performance overhead.
 
 ## Runtime validation boundaries
 
