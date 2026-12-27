@@ -11,6 +11,7 @@ on:
       - "Makefile.in"
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
+      - "tests/test_fex_git_metadata.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
       - ".github/workflows/fex-telemetry-config.yml"
@@ -26,6 +27,7 @@ on:
       - "Makefile.in"
       - "configure.sh"
       - "tests/test_fex_telemetry_options.py"
+      - "tests/test_fex_git_metadata.py"
       - "docs/FEX-TELEMETRY.md"
       - ".github/workflows/_job_build.yml"
       - ".github/workflows/fex-telemetry-config.yml"
@@ -42,8 +44,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Test Proton-to-FEX telemetry configuration
-        run: python3 tests/test_fex_telemetry_options.py
+      - name: Test Proton-to-FEX integration helpers
+        run: |
+          python3 tests/test_fex_telemetry_options.py
+          python3 tests/test_fex_git_metadata.py
 
   package-arm64:
     name: Package GE-Proton ARM64
